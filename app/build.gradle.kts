@@ -149,6 +149,12 @@ androidComponents {
 }
 
 dependencies {
+  constraints {
+    implementation("com.google.guava:guava:33.8.0-android") {
+      because("Security maintenance of the transitive Android dependency")
+    }
+  }
+
   implementation(projects.core.strings)
   implementation(projects.core.ui)
   implementation(projects.core.common)
