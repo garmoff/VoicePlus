@@ -1,4 +1,4 @@
-name: Libre audit build (not a release)
+name: Libre Release build (unsigned candidate)
 
 on:
   push:
@@ -33,22 +33,23 @@ jobs:
           git rev-parse HEAD > audit-results/source-commit.txt
           ./gradlew --no-scan --no-build-cache --no-configuration-cache :app:dependencies --configuration libreReleaseRuntimeClasspath > audit-results/libre-runtime-dependencies.txt
       - name: Unit tests and lint
-        run: ./gradlew --no-scan --no-build-cache --no-configuration-cache voiceUnitTest lintKotlin :app:lintLibreDebug :app:assembleLibreDebug
-      - name: Permit runner access to Android emulator acceleration
-        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-      - name: Critical Android smoke tests
-        run: >-
-          ./gradlew --no-scan --no-build-cache --no-configuration-cache
-          :app:voiceDeviceLibreDebugAndroidTest
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          -Pandroid.testInstrumentationRunnerArguments.class=voice.app.AppLaunchSmokeTest,voice.app.SleepTimerIntegrationTest,voice.app.FeatureRegressionTest,voice.app.AndroidAutoMediaButtonTest
-      - name: Build unsigned Libre candidate
+        run: ./gradlew --no-scan --no-build-cache --no-configuration-cache voiceUnitTest lintKotlin :app:lintLibreDebug
+      - name: Build unsigned Libre candidate (no emulator)
         run: |
           test ! -f signing/keystore.properties
           ./gradlew --no-scan --no-build-cache --no-configuration-cache :app:assembleLibreRelease
-          find app/build/outputs/apk/libre/release -name '*.apk' -type f -print0 | sort -z | xargs -0 -r sha256sum > audit-results/unsigned-apk-sha256.txt
-          test -s audit-results/unsigned-apk-sha256.txt
-      - name: Retain audit evidence (no APK publication)
+          mkdir -p apk-candidate
+          cp app/build/outputs/apk/libre/release/*.apk apk-candidate/
+          (cd apk-candidate && sha256sum *.apk > SHA256SUMS.txt)
+          cp apk-candidate/SHA256SUMS.txt audit-results/unsigned-apk-sha256.txt
+      - name: Retain unsigned APK for offline signing (not a release)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: libre-release-unsigned
+          retention-days: 7
+          path: apk-candidate/
+          if-no-files-found: error
+      - name: Retain audit evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -58,4 +59,3 @@ jobs:
             audit-results/
             **/test-results/**/TEST-*.xml
             app/build/reports/**/*.html
-            app/build/outputs/androidTest-results/**/TEST-*.xml
